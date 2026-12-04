@@ -21,6 +21,7 @@
   --venn: #0e7c74;      /* a3 Venn */
   --mod: #2a4fc0;       /* b(i) module-specific */
   --gen: #6236b8;       /* b(ii) general topic */
+  --vid: #9c6200;       /* videos */
   --display: "Archivo Black", "Arial Black", Impact, sans-serif;
   --body: "Archivo", "Helvetica Neue", Arial, sans-serif;
   color-scheme: dark;
@@ -69,6 +70,7 @@ h1 .dots i { width: .32em; height: .32em; display: block; }
 .family[data-key="a3"] { --c: var(--venn); }
 .family[data-key="bi"] { --c: var(--mod); }
 .family[data-key="bii"] { --c: var(--gen); }
+.family[data-key="vid"] { --c: var(--vid); }
 .family-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .family-head svg { width: 34px; height: 34px; flex: none; --c: var(--ink); }
 .family-head h3 { font: 700 1.15rem/1.2 var(--body); margin: 0; letter-spacing: .04em; text-transform: uppercase; }
@@ -89,6 +91,26 @@ h1 .dots i { width: .32em; height: .32em; display: block; }
 .btn .meta { font-size: 14px; line-height: 1.4; color: rgba(255,255,255,.84); overflow-wrap: anywhere; padding-right: 22px; }
 .btn .tag { justify-self: start; margin-top: 4px; font: 700 11px/1 var(--body); letter-spacing: .1em; text-transform: uppercase; color: #fff; background: rgba(0,0,0,.32); padding: 5px 7px; border-radius: 3px; }
 
+/* Video cards: thumbnail on top, opens a player over the page */
+.btn.video { padding: 0; overflow: hidden; min-height: 0; }
+.btn.video .thumb { position: relative; aspect-ratio: 16 / 9; background: #000; }
+.btn.video .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.btn.video .thumb .play { position: absolute; inset: 0; margin: auto; width: 56px; height: 56px; border-radius: 50%; background: rgba(0,0,0,.65); display: grid; place-items: center; transition: transform .15s ease; }
+.btn.video .thumb .play::before { content: ""; border-style: solid; border-width: 11px 0 11px 18px; border-color: transparent transparent transparent #fff; margin-left: 4px; }
+.btn.video:hover .thumb .play { transform: scale(1.08); background: var(--c); }
+.btn.video .text { display: grid; gap: 6px; padding: 14px 18px 16px; }
+.btn.video::after { content: none; }
+
+dialog.player { width: min(960px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 8px; background: var(--surface); color: var(--ink); }
+dialog.player::backdrop { background: rgba(0,0,0,.82); }
+.player .frame { aspect-ratio: 16 / 9; background: #000; }
+.player iframe { width: 100%; height: 100%; border: 0; display: block; }
+.player .bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; flex-wrap: wrap; }
+.player .bar h4 { margin: 0; font: 700 1rem/1.3 var(--body); flex: 1 1 240px; min-width: 0; }
+.player .bar a { color: var(--ink); font-size: 14px; }
+.player .close { font: 700 14px/1 var(--body); color: var(--bg); background: var(--ink); border: 0; border-radius: 4px; padding: 9px 14px; cursor: pointer; }
+.player .close:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
 .empty { color: var(--muted); padding: 24px 0; }
 footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 
@@ -108,53 +130,189 @@ footer { margin-top: 64px; padding-top: 16px; border-top: 1px solid var(--line);
       <button class="chip" type="button" data-filter="a3" aria-pressed="false" style="--c:var(--venn)"><span class="sw"></span>Venn</button>
       <button class="chip" type="button" data-filter="bi" aria-pressed="false" style="--c:var(--mod)"><span class="sw"></span>Module explainers</button>
       <button class="chip" type="button" data-filter="bii" aria-pressed="false" style="--c:var(--gen)"><span class="sw"></span>Topic explainers</button>
+      <button class="chip" type="button" data-filter="vid" aria-pressed="false" style="--c:var(--vid)"><span class="sw"></span>Video Explainers</button>
     </div>
   </header>
 
   <main id="shelves"></main>
 
-  <footer>Made by Rich Lewis. Every game and explainer lives in its own repo on github.com/BrainManVR.</footer>
+  <dialog class="player" id="player" aria-label="Video player">
+    <div class="frame" id="player-frame"></div>
+    <div class="bar">
+      <h4 id="player-title"></h4>
+      <a id="player-link" href="#" target="_blank" rel="noopener">Watch on YouTube</a>
+      <button class="close" type="button" id="player-close">Close</button>
+    </div>
+  </dialog>
+
+  <footer>Made by Rich Lewis. Every game and explainer lives in its own repo on github.com/BrainManVR. Videos are hosted on YouTube.</footer>
 </div>
 
 <script>
 /* ---------------------------------------------------------------
-   EDIT HERE to add, rename or remove a button.
+   Buttons are generated from the "Live pages" sheet by the
+   update-ai-icebreakers skill. To change one by hand, edit ITEMS.
    key:  a1 Wall of Words · a2 Triangles of Impact · a3 Venn
          bi module-specific explainer · bii general-topic explainer
    name: the button's main text · meta: the small line under it
    tag:  optional label (e.g. programme) · repo: the GitHub repo
    path: optional file inside the repo, when it isn't index.html
+   youtube: video id, for key "vid" (a video card instead of a repo)
    Buttons are sorted A to Z within each family automatically.
 ---------------------------------------------------------------- */
 const BASE = "https://brainmanvr.github.io/";
 const ITEMS = [
-  // a1 Wall of Words
-  { key: "a1", name: "BA Meets AI Ethics", meta: "BA techniques · AI thought leaders · GenAI concepts · AI ethics", repo: "march26-wow" },
-  { key: "a1", name: "Copilot, Chips & Image AI", meta: "Microsoft apps · AI hardware · AI image creation · Asian LLMs", repo: "wall-of-connections-Feb26" },
-  { key: "a1", name: "LLM Settings & Compliance", meta: "LLM settings · Model trade-offs · Compliance standards · Things you can train", tag: "AIPE", repo: "AIPE_M2_GC1_WoW" },
-  { key: "a1", name: "Prompts, Models & ML", meta: "Prompt frameworks · LLM models · ML algorithms · Claude models", repo: "wowApril26", path: "WoW_April26.html" },  { key: "a1", name: "Tech Giants & GenAI Basics", meta: "Tech companies · Computer components · Trainable things · GenAI terms", repo: "richlewis-mv.github.io-icebreaker001" },
-
-  // a2 Triangles of Impact
-  { key: "a2", name: "Agent Risks & Guardrails", meta: "Agent risks · Agent guardrails · Steering a model · Beyond text", repo: "nov26triangles" },
-  { key: "a2", name: "Agents, Frontier & Open Models", meta: "Personal AI agents · Frontier models · Decision AI · Open-source models", repo: "TriOct26" },  { key: "a2", name: "Agents, Video & AI Search", meta: "Agentic orchestration · Creative motion · Search synthesis · Personal AI agents", repo: "AIgame_TrianglesJun2026" },
-  { key: "a2", name: "AI CEOs & Ecosystems", meta: "CEO, company and model for Meta, Google, Microsoft and OpenAI", repo: "Triangles" },  { key: "a2", name: "AI Tools by Use Case", meta: "Agentic orchestration · Creative motion · Search synthesis · Creative studios", repo: "TrianglesMay26" },
-  { key: "a2", name: "Who Makes Which Model?", meta: "Model families from Anthropic, OpenAI, Google and Meta", repo: "Aug26triangles" },
-
-  // a3 Venn
-  { key: "a3", name: "Fair, Transparent or Private", meta: "Responsible AI principles", repo: "VennAI01" },
-  { key: "a3", name: "Think, Act or Remember", meta: "What AI agents do", repo: "VennAI02" },  { key: "a3", name: "Train, Prompt or Risk", meta: "From building a model to using it safely", repo: "VennAI03" },
-
-  // b(i) Module-specific explainers
-  { key: "bi", name: "EPA Presentation Myth-Buster", meta: "True or false on the EPA presentation", tag: "AIBV", repo: "GC12quizAIBV" },
-  { key: "bi", name: "Examiner Questions by KSB", meta: "Sample examiner questions for each KSB", tag: "AIPP", repo: "AIPP_GC9_ExampleQuestions" },
-  { key: "bi", name: "Gateway Proposal Myth-Buster", meta: "True or false on the 500-word proposal and Gateway", tag: "AIBV", repo: "AIBVquizGC11" },
-  { key: "bi", name: "Gateway Proposal Myth-Buster (v2)", meta: "Reworded version of the same five statements", tag: "AIBV", repo: "GC11proposalQuiz" },
-  { key: "bi", name: "Report & Presentation Facts", meta: "Word counts, talk lengths and prep time · Modules 8 & 9", tag: "AIPP", repo: "4Q_GC8_AIPP" },
-
-  // b(ii) General-topic explainers
-  { key: "bii", name: "C#/MATLAB to React & AWS", meta: "React and AWS explained for C# and MATLAB developers", repo: "ReactAWS" },
-  { key: "bii", name: "Cursor for Beginners", meta: "Set-up, shortcuts and context in the Cursor editor", repo: "Cursor101" },
-  { key: "bii", name: "The Agent Kitchen", meta: "The agent harness as a restaurant kitchen", repo: "AgentOrchestration_01" },
+  {
+    "key": "a1",
+    "name": "BA Meets AI Ethics",
+    "meta": "BA techniques · AI thought leaders · GenAI concepts · AI ethics",
+    "repo": "march26-wow"
+  },
+  {
+    "key": "a1",
+    "name": "Copilot, Chips & Image AI",
+    "meta": "Microsoft apps · AI hardware · AI image creation · Asian LLMs",
+    "repo": "wall-of-connections-Feb26"
+  },
+  {
+    "key": "a1",
+    "name": "LLM Settings & Compliance",
+    "meta": "LLM settings · Model trade-offs · Compliance standards · Things you can train",
+    "repo": "AIPE_M2_GC1_WoW",
+    "tag": "AIPE"
+  },
+  {
+    "key": "a1",
+    "name": "Prompts, Models & ML",
+    "meta": "Prompt frameworks · LLM models · ML algorithms · Claude models",
+    "repo": "wowApril26",
+    "path": "WoW_April26.html"
+  },
+  {
+    "key": "a1",
+    "name": "Tech Giants & GenAI Basics",
+    "meta": "Tech companies · Computer components · Trainable things · GenAI terms",
+    "repo": "richlewis-mv.github.io-icebreaker001"
+  },
+  {
+    "key": "a2",
+    "name": "Agent Risks & Guardrails",
+    "meta": "Agent risks · Agent guardrails · Steering a model · Beyond text",
+    "repo": "nov26triangles"
+  },
+  {
+    "key": "a2",
+    "name": "Agents, Frontier & Open Models",
+    "meta": "Personal AI agents · Frontier models · Decision AI · Open-source models",
+    "repo": "TriOct26"
+  },
+  {
+    "key": "a2",
+    "name": "Agents, Video & AI Search",
+    "meta": "Agentic orchestration · Creative motion · Search synthesis · Personal AI agents",
+    "repo": "AIgame_TrianglesJun2026"
+  },
+  {
+    "key": "a2",
+    "name": "AI CEOs & Ecosystems",
+    "meta": "CEO, company and model for Meta, Google, Microsoft and OpenAI",
+    "repo": "Triangles"
+  },
+  {
+    "key": "a2",
+    "name": "AI Tools by Use Case",
+    "meta": "Agentic orchestration · Creative motion · Search synthesis · Creative studios",
+    "repo": "TrianglesMay26"
+  },
+  {
+    "key": "a2",
+    "name": "Who Makes Which Model?",
+    "meta": "Model families from Anthropic, OpenAI, Google and Meta",
+    "repo": "Aug26triangles"
+  },
+  {
+    "key": "a3",
+    "name": "Fair, Transparent or Private",
+    "meta": "Responsible AI principles",
+    "repo": "VennAI01"
+  },
+  {
+    "key": "a3",
+    "name": "Think, Act or Remember",
+    "meta": "What AI agents do",
+    "repo": "VennAI02"
+  },
+  {
+    "key": "a3",
+    "name": "Train, Prompt or Risk",
+    "meta": "From building a model to using it safely",
+    "repo": "VennAI03"
+  },
+  {
+    "key": "bi",
+    "name": "EPA Presentation Myth-Buster",
+    "meta": "True or false on the EPA presentation",
+    "repo": "GC12quizAIBV",
+    "tag": "AIBV"
+  },
+  {
+    "key": "bi",
+    "name": "Examiner Questions by KSB",
+    "meta": "Sample examiner questions for each KSB",
+    "repo": "AIPP_GC9_ExampleQuestions",
+    "tag": "AIPP"
+  },
+  {
+    "key": "bi",
+    "name": "Gateway Proposal Myth-Buster",
+    "meta": "True or false on the 500-word proposal and Gateway",
+    "repo": "AIBVquizGC11",
+    "tag": "AIBV"
+  },
+  {
+    "key": "bi",
+    "name": "Gateway Proposal Myth-Buster (v2)",
+    "meta": "Reworded version of the same five statements",
+    "repo": "GC11proposalQuiz",
+    "tag": "AIBV"
+  },
+  {
+    "key": "bi",
+    "name": "Report & Presentation Facts",
+    "meta": "Word counts, talk lengths and prep time · Modules 8 & 9",
+    "repo": "4Q_GC8_AIPP",
+    "tag": "AIPP"
+  },
+  {
+    "key": "bii",
+    "name": "C#/MATLAB to React & AWS",
+    "meta": "React and AWS explained for C# and MATLAB developers",
+    "repo": "ReactAWS"
+  },
+  {
+    "key": "bii",
+    "name": "Cursor for Beginners",
+    "meta": "Set-up, shortcuts and context in the Cursor editor",
+    "repo": "Cursor101"
+  },
+  {
+    "key": "bii",
+    "name": "The Agent Kitchen",
+    "meta": "The agent harness as a restaurant kitchen",
+    "repo": "AgentOrchestration_01"
+  },
+  {
+    "key": "vid",
+    "name": "Goldilocks AI Agents",
+    "meta": "Getting context just right",
+    "youtube": "g7Awekc765g"
+  },
+  {
+    "key": "vid",
+    "name": "Authority vs Intelligence",
+    "meta": "Why agent orchestration should always keep them separate",
+    "youtube": "k5joG6-0E68"
+  }
 ];
 ITEMS.sort((a, b) => a.name.replace(/^The /, "").localeCompare(b.name.replace(/^The /, ""), "en-GB", { sensitivity: "base" }));
 
@@ -164,10 +322,12 @@ const FAMILIES = {
   a3:  { title: "Venn", icon: "venn" },
   bi:  { title: "Module-specific", icon: "mod" },
   bii: { title: "General topics", icon: "gen" },
+  vid: { title: "On YouTube", icon: "vid" },
 };
 const SHELVES = [
   { title: "Games", blurb: "Icebreakers to get the group talking.", keys: ["a1", "a2", "a3"] },
   { title: "Interactive explainers", blurb: "Walk-throughs and quizzes to explore a topic together.", keys: ["bi", "bii"] },
+  { title: "Video Explainers", blurb: "Short explainers to watch together or on your own.", keys: ["vid"] },
 ];
 
 /* Small icons drawn to match each family's mechanic */
@@ -184,6 +344,7 @@ function icon(kind) {
     return `<svg viewBox="0 0 36 36" aria-hidden="true">${d}<polygon points="18,4 30.1,25 5.9,25" ${s}/></svg>`;
   }
   if (kind === "venn") return `<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="13" cy="14" r="9" ${s}/><circle cx="23" cy="14" r="9" ${s}/><circle cx="18" cy="23" r="9" ${s}/></svg>`;
+  if (kind === "vid") return `<svg viewBox="0 0 36 36" aria-hidden="true"><rect x="4" y="8" width="28" height="20" rx="4" ${s}/><path d="M15 13v10l8-5z" fill="var(--c)"/></svg>`;
   if (kind === "mod") return `<svg viewBox="0 0 36 36" aria-hidden="true"><rect x="6" y="5" width="24" height="26" rx="3" ${s}/><path d="M11 12h14M11 18h14M11 24h8" ${s}/></svg>`;
   return `<svg viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="12" ${s}/><path d="M6 18h24M18 6c-6 7-6 17 0 24M18 6c6 7 6 17 0 24" ${s}/></svg>`;
 }
@@ -204,6 +365,15 @@ function render(filter) {
       const f = FAMILIES[k];
       html += `<div class="family" data-key="${k}"><div class="family-head">${icon(f.icon)}<h3>${esc(f.title)}</h3><span class="count">${items.length}</span></div><div class="grid">`;
       for (const it of items) {
+        if (it.youtube) {
+          const id = encodeURIComponent(it.youtube);
+          html += `<a class="btn video" href="https://www.youtube.com/watch?v=${id}" data-video="${id}" data-title="${esc(it.name)}">` +
+            `<span class="thumb"><img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="" loading="lazy"><span class="play"></span></span>` +
+            `<span class="text"><span class="name">${esc(it.name)}</span>` +
+            (it.meta ? `<span class="meta">${esc(it.meta)}</span>` : "") +
+            (it.tag ? `<span class="tag">${esc(it.tag)}</span>` : "") + `</span></a>`;
+          continue;
+        }
         html += `<a class="btn" href="${BASE}${encodeURI(it.repo)}/${encodeURI(it.path || "")}">` +
           `<span class="name">${esc(it.name)}</span>` +
           `<span class="meta">${esc(it.meta || it.repo)}</span>` +
@@ -221,6 +391,24 @@ document.querySelectorAll(".chip").forEach(chip => chip.addEventListener("click"
   render(chip.dataset.filter);
 }));
 render("all");
+
+/* Video player: opens over the page, privacy-enhanced embed, loads only on click */
+const player = document.getElementById("player");
+const frame = document.getElementById("player-frame");
+function closePlayer() { frame.innerHTML = ""; if (player.open) player.close(); }
+document.getElementById("shelves").addEventListener("click", e => {
+  const card = e.target.closest("a.video");
+  if (!card || typeof player.showModal !== "function") return;   // old browsers just follow the link to YouTube
+  e.preventDefault();
+  const id = card.dataset.video;
+  frame.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0" title="${card.dataset.title}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  document.getElementById("player-title").textContent = card.dataset.title;
+  document.getElementById("player-link").href = `https://www.youtube.com/watch?v=${id}`;
+  player.showModal();
+});
+document.getElementById("player-close").addEventListener("click", closePlayer);
+player.addEventListener("close", () => { frame.innerHTML = ""; });
+player.addEventListener("click", e => { if (e.target === player) closePlayer(); });
 </script>
 </body>
 </html>
